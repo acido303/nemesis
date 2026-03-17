@@ -1,0 +1,50 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+    font-family: monospace;
+}
+
+#fullscreenBtn {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    background: rgba(0, 0, 0, 0.5);
+    color: #aaa;
+    border: 1px solid #333;
+    border-radius: 4px;
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+    cursor: pointer;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.2s, border-color 0.2s;
+}
+
+#fullscreenBtn:hover {
+    color: #fff;
+    border-color: #666;
+}
+
+canvas {
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    border: 1px solid #111;
+    /* Scale down to fit any screen while keeping 16:9 aspect ratio */
+    width:  min(100vw, calc(100vh * 16 / 9));
+    height: min(100vh, calc(100vw *  9 / 16));
+    touch-action: none;   /* hand all touch events to JS */
+}

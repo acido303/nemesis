@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>NEMESIS</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" type="image/x-icon" href="assets/favicon.ico">
+</head>
+<body>
+    <canvas id="gameCanvas"></canvas>
+    <button id="fullscreenBtn" title="Toggle Fullscreen">&#x26F6;</button>
+    <script>
+        document.getElementById('fullscreenBtn').addEventListener('click', () => {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen();
+            } else {
+                document.exitFullscreen();
+            }
+        });
+        document.addEventListener('fullscreenchange', () => {
+            const btn = document.getElementById('fullscreenBtn');
+            btn.innerHTML = document.fullscreenElement ? '&#x2715;' : '&#x26F6;';
+        });
+    </script>
+    <script>
+        const s = document.createElement('script');
+        s.src = 'game.js?v=' + Date.now();
+        document.body.appendChild(s);
+    </script>
+</body>
+</html>
