@@ -159,6 +159,7 @@ class AssetLoader {
             'ui_laser'           : '/assets/ui_power_laser.png',
             'ui_option'          : '/assets/ui_power_option.png',
             'ui_fireball'        : '/assets/ui_power_fireball.png',
+            'wave_fire'          : '/assets/wave_fire.png',
         };
         // Folder-based parallax environments
         const _pxFiles = {
@@ -698,7 +699,8 @@ class Projectile {
         this.isPlayer=isPlayer; this.type=type||'bullet';
         this.dead=false;
         if (type==='laser')              { this.w=36; this.h=5;  this.dmg=3; }
-        else if (type==='plasma')        { this.w=72; this.h=10; this.dmg=3; }
+        else if (type==='plasma')        { this.w=72; this.h=10; this.dmg=2; }
+        else if (type==='wave')          { this.w=36; this.h=10; this.dmg=3; this.waveT=0; }
         else if (type==='double')        { this.w=9;  this.h=4;  this.dmg=1; }
         else if (type==='enemy_laser')   { this.w=30; this.h=5;  this.dmg=2; }
         else if (type==='enemy_plasma')  { this.w=18; this.h=18; this.dmg=3; }
@@ -707,6 +709,10 @@ class Projectile {
     }
     get hb() { return {x:this.x-this.w/2,y:this.y-this.h/2,w:this.w,h:this.h}; }
     update() {
+        if (this.type==='wave') {
+            this.waveT++;
+            this.vy = Math.sin(this.waveT * 0.25) * 4;
+        }
         this.x+=this.vx; this.y+=this.vy;
         if (this.x<-60||this.x>CW+60||this.y<-60||this.y>CH+60) this.dead=true;
     }
@@ -724,6 +730,18 @@ class Projectile {
             } else {
                 ctx.shadowBlur=18; ctx.shadowColor='#c0f';
                 ctx.fillStyle='#c0f';
+                ctx.fillRect(this.x-this.w/2, this.y-this.h/2, this.w, this.h);
+                ctx.fillStyle='#fff';
+                ctx.fillRect(this.x-this.w/2, this.y-2, this.w, 4);
+            }
+            ctx.shadowBlur=0;
+        } else if (this.type==='wave') {
+            const img = window._gameAssets && window._gameAssets.get('wave_fire');
+            if (img) {
+                ctx.drawImage(img, this.x-this.w/2, this.y-this.h/2, this.w, this.h);
+            } else {
+                ctx.shadowBlur=14; ctx.shadowColor='#0f8';
+                ctx.fillStyle='#0f8';
                 ctx.fillRect(this.x-this.w/2, this.y-this.h/2, this.w, this.h);
                 ctx.fillStyle='#fff';
                 ctx.fillRect(this.x-this.w/2, this.y-2, this.w, 4);
@@ -983,6 +1001,8 @@ class OptionUnit {
         const bullets=[];
         if (weapon==='laser') {
             bullets.push(new Projectile(this.x+20,this.y,18,0,true,'laser'));
+        } else if (weapon==='plasma') {
+            bullets.push(new Projectile(this.x+20,this.y,6,0,true,'plasma'));
         } else if (weapon==='double') {
             const ox=this.x+10;
             const c=Math.cos(33*Math.PI/180), s=Math.sin(33*Math.PI/180);
@@ -996,6 +1016,8 @@ class OptionUnit {
                 bullets.push(new Projectile(ox,this.y-6,14,0,true,'double'));
                 bullets.push(new Projectile(ox,this.y,  14,0,true,'bullet'));
                 bullets.push(new Projectile(ox,this.y+6,14,0,true,'double'));
+            } else if(doubleLevel===4){
+                bullets.push(new Projectile(ox,this.y,18,0,true,'wave'));
             } else {
                 bullets.push(new Projectile(ox,this.y,14*c,-14*s,true,'double'));
                 bullets.push(new Projectile(ox,this.y,14,  0,    true,'bullet'));
@@ -2028,6 +2050,37 @@ class Drone extends Enemy {
     }
 }
 
+// ─────────────────────────────────────────────
+// RESCUE DRONE  (spawns when player < 50% energy)
+// ─────────────────────────────────────────────
+class RescueDrone extends Enemy {
+    constructor(x, y) {
+        super(x, y, 'rescue_drone');
+        this.w=14; this.h=14; this.hp=1; this.maxHp=1;
+        this.vx=-1.5; this.score=0; this.t=0;
+    }
+    dropCapsule() { return false; }
+    dropEnergy()  { return true; }
+    update() {
+        this.t++;
+        this.x+=this.vx;
+        this.y+=Math.sin(this.t*0.07)*1.2;
+        if(this.x<-20) this.dead=true;
+    }
+    draw(ctx) {
+        const pulse=0.7+0.3*Math.sin(this.t*0.18);
+        ctx.shadowBlur=10*pulse; ctx.shadowColor='#0f8';
+        ctx.fillStyle=`rgba(0,180,80,${0.85*pulse})`;
+        ctx.beginPath(); ctx.arc(this.x,this.y,7,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle='#aff'; ctx.shadowBlur=0;
+        ctx.beginPath(); ctx.arc(this.x-2,this.y-2,2,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle='#fff'; ctx.font='bold 7px monospace';
+        ctx.textAlign='center'; ctx.textBaseline='middle';
+        ctx.fillText('E',this.x,this.y+1);
+        ctx.textBaseline='alphabetic';
+    }
+}
+
 class WaveManager {
     constructor() { this.timer=0; this.waveIdx=0; }
     update(enemies, terrain, progress) {
@@ -2173,6 +2226,7 @@ class Player {
         this.doubleLevel=0;  // 0=none 1=double 2=double-33° 3=triple 4=triple±33°
         this.missileLevel=0; // 0=none 1=single 2=double
         this.fireTimer=0; this.fireRate=8;
+        this.missileTimer=0; this.missileRate=35;
         this.bullets=[]; this.missiles=[];
         // Power-up bar
         this.puIdx=-1;
@@ -2229,11 +2283,17 @@ class Player {
             });
         }
 
-        // Missile
-        if(inp.justPressed('bomb') && this.missileLevel > 0) {
-            this.missiles.push(new Missile(this.x+10, this.y+5, 7));
-            if(this.missileLevel >= 2) this.missiles.push(new Missile(this.x+10, this.y-5, -7));
-            if(audio) audio.play('shoot_missile');
+        // Missile — same fire button, independent slower rate
+        if(inp.actions.fire && this.missileLevel > 0) {
+            this.missileTimer++;
+            if(this.missileTimer >= this.missileRate) {
+                this.missileTimer=0;
+                this.missiles.push(new Missile(this.x+10, this.y+5, 7));
+                if(this.missileLevel >= 2) this.missiles.push(new Missile(this.x+10, this.y-5, -7));
+                if(audio) audio.play('shoot_missile');
+            }
+        } else {
+            this.missileTimer=0;
         }
 
         // Update projectiles
@@ -2253,7 +2313,7 @@ class Player {
 
     _fire(audio) {
         if(this.weapon==='plasma'){
-            this.bullets.push(new Projectile(this.x+this.w/2,this.y,9,0,true,'plasma'));
+            this.bullets.push(new Projectile(this.x+this.w/2,this.y,6,0,true,'plasma'));
             if(audio) audio.play('shoot_plasma');
         } else if(this.weapon==='laser'){
             this.bullets.push(new Projectile(this.x+this.w/2,this.y,18,0,true,'laser'));
@@ -2274,6 +2334,9 @@ class Player {
                 this.bullets.push(new Projectile(ox,this.y-6,14,0,true,'double'));
                 this.bullets.push(new Projectile(ox,this.y,  14,0,true,'bullet'));
                 this.bullets.push(new Projectile(ox,this.y+6,14,0,true,'double'));
+            } else if(this.doubleLevel===4){
+                // WAVE: single wave-oscillating shot
+                this.bullets.push(new Projectile(ox,this.y,18,0,true,'wave'));
             } else {
                 // TRIPLE ±33°: fan spread
                 this.bullets.push(new Projectile(ox,this.y,14*c,-14*s,true,'double')); // +33° up
@@ -2301,8 +2364,8 @@ class Player {
     isDisabled(idx) {
         if (idx===0) return this.speedLevel >= 3;
         if (idx===1) return this.missileLevel >= 2;
-        if (idx===2) return this.doubleLevel>=4;
-        if (idx===3) return this.weapon==='plasma';
+        if (idx===2) return this.doubleLevel>=5;
+        if (idx===3) return false;
         if (idx===4) return this.optionCount >= 4;
         if (idx===5) return this.shieldLevel>=2;
         return false;
@@ -2314,6 +2377,7 @@ class Player {
             if(this.doubleLevel===0) return 'DOUBLE';
             if(this.doubleLevel===1) return 'DBL-33\u00b0';
             if(this.doubleLevel===2) return 'TRIPLE';
+            if(this.doubleLevel===3) return 'WAVE';
             return 'TRI\u00b133\u00b0';
         }
         if (i===3) return this.weapon==='laser' ? 'PLASMA' : 'LASER';
@@ -2336,7 +2400,7 @@ class Player {
             case 0: this.speedLevel=Math.min(3,this.speedLevel+1); break;
             case 1: this.missileLevel=Math.min(2,this.missileLevel+1); break;
             case 2:
-                if(this.doubleLevel<4){ this.doubleLevel++; this.weapon='double'; }
+                if(this.doubleLevel<5){ this.doubleLevel++; this.weapon='double'; }
                 break;
             case 3: this.weapon=this.weapon==='laser'?'plasma':'laser'; break;
             case 4:
@@ -2620,6 +2684,7 @@ class Game {
         this.score=0;
         this._gameOverSoundPlayed=false;
         this._victorySoundPlayed=false;
+        this.rescueCooldown=0;
     }
 
     _initStageLevel() {
@@ -2638,6 +2703,7 @@ class Game {
         this.victoryTimer=0;
         this._gameOverSoundPlayed=false;
         this._victorySoundPlayed=false;
+        this.rescueCooldown=0;
     }
 
     _setupStageMusic() {
@@ -2706,6 +2772,22 @@ class Game {
 
         // Player
         this.player.update(this.input, this.terrain, this.audio);
+
+        // Rescue drones — spawn when player is below 50% energy
+        if(this.rescueCooldown>0) this.rescueCooldown--;
+        if( this.player.alive &&
+            this.player.energy < this.player.maxEnergy * 0.5 &&
+            this.rescueCooldown===0 )
+        {
+            const count=3;
+            for(let i=0;i<count;i++){
+                const margin=40;
+                const minY=margin, maxY=CH-margin;
+                const y=minY+Math.random()*(maxY-minY);
+                this.enemies.push(new RescueDrone(CW+30+i*40, y));
+            }
+            this.rescueCooldown=600; // ~10 s before next rescue wave
+        }
 
         // Enemies
         this.enemies.forEach(e=>{
@@ -2799,7 +2881,7 @@ class Game {
             this.enemies.forEach(e=>{
                 if(e.dead) return;
                 if(overlap(b.hb,e.hb)){
-                    if(b.type!=='laser'&&b.type!=='plasma') b.dead=true;
+                    if(b.type!=='laser'&&b.type!=='plasma'&&b.type!=='wave') b.dead=true;
                     if(e.takeDmg(b.dmg)) killEnemy(e);
                 }
             });
@@ -2809,7 +2891,7 @@ class Game {
                 boss.turrets.forEach((t,i)=>{
                     if(t.dead) return;
                     if(overlap(b.hb,boss.turretHb(t))){
-                        if(b.type!=='laser'&&b.type!=='plasma') b.dead=true;
+                        if(b.type!=='laser'&&b.type!=='plasma'&&b.type!=='wave') b.dead=true;
                         if(boss.hitTurret(i,b.dmg)){
                             this.score+=500;
                             this.particles.explode(boss.x+t.dx,boss.y+t.dy,'#f80',15);
@@ -2818,7 +2900,7 @@ class Game {
                     }
                 });
                 if(!b.dead&&overlap(b.hb,boss.coreHb)){
-                    if(b.type!=='laser'&&b.type!=='plasma') b.dead=true;
+                    if(b.type!=='laser'&&b.type!=='plasma'&&b.type!=='wave') b.dead=true;
                     const wasAlive=!boss.dead;
                     boss.hitCore(b.dmg);
                     this.audio.play('boss_hit');
